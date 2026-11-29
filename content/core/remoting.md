@@ -317,7 +317,7 @@ with the custom remoting provider type as argument. This remoting type must impl
 The `IRemotingProvider` provider has 4 methods for implementing synchronous, asynchronous (Task and F# Async), and send calls: `Sync`, `Task`, `Async`, `Send` respectively.
 You have to implement only the methods that your RPC methods will be using depending on their signatures.
 
-The `RemotingProvider` attribute can be also used on classes and assemblies, overriding client-side remote handling for
+The `RemotingProvider` attribute can be also used on classes and assemblies (or, for an assembly, set with the [`"remotingProvider"`](wsconfig#remotingProvider) setting in `wsconfig.json`), overriding client-side remote handling for
 all RPC methods found in their scope.
 
 If you only want to change the URL that remoting calls target by default, you can set the value at the `WebSharper.Remoting.EndPoint` static property at the startup of your client-side code.

@@ -39,15 +39,24 @@ Below is a list of all settings ordered alphabetically.
 - [`"javascript"`](#javascript)
 - [`"javascriptExport"`](#javascriptExport)
 - [`"jsOutput"`](#jsOutput)
+- [`"minJsOutput"`](#minJsOutput)
 - [`"outputDir"`](#outputDir)
+- [`"parallelCompilation"`](#parallelCompilation)
 - [`"prebundle"`](#prebundle)
 - [`"project"`](#project)
 - [`"proxyTargetName"`](#proxyTargetName)
+- [`"remotingProvider"`](#remotingProvider)
 - [`"runtimeMetadata"`](#runtimeMetadata)
 - [`"scriptBaseUrl"`](#scriptBaseUrl)
+- [`"serializeTypeProviders"`](#serializeTypeProviders)
 - [`"singleNoJSErrors"`](#singleNoJSErrors)
 - [`"sourceMap"`](#sourceMap)
+- [`"standAlone"`](#standAlone)
 - [`"stubInterfaces"`](#stubInterfaces)
+- [`"threadSafeTypeProviders"`](#threadSafeTypeProviders)
+- [`"timingLog"`](#timingLog)
+- [`"transparentCompiler"`](#transparentCompiler)
+- [`"ts"`](#ts)
 - [`"useJavaScriptSymbol"`](#useJavaScriptSymbol)
 - [`"warnOnly"`](#warnOnly)
 
@@ -124,7 +133,7 @@ The other use case for dead code elimination is producing npm-facing library cod
 ### "downloadResources"
 
 <Callout title="Type">
-  `bool` — default `false`
+  `bool` or `"warnOnly"` — default `false`
 </Callout>
 
 Set to `true` to have WebSharper download all remote `js`/`css` resources defined in the current project and all references. This is possible only for direct script resources, all npm imports you have to manage with running an `npm install` command.
@@ -136,6 +145,8 @@ When using this setting, you must also add this to your `appsettings.json` so th
     "UseDownloadedResources": true
   }
 ```
+
+Set it to `"warnOnly"` to download the resources the same way, but report a failed download as a warning instead of an error, so an unreachable resource does not fail the build.
 
 <a name="dts"></a>
 ### "dts"
@@ -178,6 +189,15 @@ Alternatively, you can pass an array of strings, containing file or type names. 
 
 Writes the generated `.js` code only, (usually one class per file) compiled output for the current assembly to the given location.
 
+<a name="minJsOutput"></a>
+### "minJsOutput"
+
+<Callout title="Type">
+  string (file path relative to the project file)
+</Callout>
+
+Only for `bundleOnly` projects. Writes the minified JavaScript bundle to the given file. It can be used together with [jsOutput](#jsOutput), which writes the non-minified bundle of a `bundleOnly` project to a file, or instead of [outputDir](#outputDir).
+
 <a name="outputDir"></a>
 ### "outputDir"
 
@@ -186,6 +206,19 @@ Writes the generated `.js` code only, (usually one class per file) compiled outp
 </Callout>
 
 Specifies the path of the compilation output directory relative to the project file. Default folder is `./Content` for SPAs and `./bin/html` for HTML apps.
+
+<a name="parallelCompilation"></a>
+### "parallelCompilation"
+
+<Callout title="Type">
+  `bool` — default `true`
+</Callout>
+
+F# only, WebSharper 10.1.8+. Emits the .NET assembly in parallel with the WebSharper translation, for both standalone compilation and the build service. When the translation needs to reflect into the project's own assembly (macros or generators defined in the same project, `[<ReflectedDefinition>]` bodies, `RequireFeature` types, RPC signature verification), it waits for the assembly at that point. WIG (`binding`) and `bundleOnly` projects always compile serially.
+
+Set it to `false` to compile serially. The same can be set with the `WebSharperParallelCompilation` MSBuild property or the `--parallelcompilation-` compiler flag.
+
+If the project references a type provider, the assembly is emitted only after the WebSharper type check, since running a type provider from two type checks at the same time can corrupt its caches. See [threadSafeTypeProviders](#threadSafeTypeProviders) for the type providers this does not apply to.
 
 <a name="prebundle"></a>
 ### "prebundle"
@@ -239,6 +272,27 @@ A `proxy` project takes code that is already translated as a .NET library withou
 
 Only required for `proxy` projects. Specifies the assembly name of the original library current project will act as a proxy against. The usual use case is that you have a library that has no WebSharper references, and its proxy will be another project file that links in the very same source files, use `"project": "proxy"` and `"proxyTargetName": "originalAssemblyName"`. Then from a WebSharper project, you must reference the original library for the .NET types and the WebSharper proxy library for the JavaScript translation.
 
+<a name="remotingProvider"></a>
+### "remotingProvider"
+
+<Callout title="Type">
+  string (`"TypeName, AssemblyName"`)
+</Callout>
+
+Sets the default remoting provider for all RPC calls made from the current project, the same as a `RemotingProvider` attribute on the assembly. The value is the full name of the provider type and the name of its assembly, separated by a comma:
+
+```json
+{
+  "remotingProvider": "MyApp.SafeRemotingProvider, MyApp"
+}
+```
+
+A `RemotingProvider` attribute on a class or a remote method still overrides it. See [Client-side customization](remoting#client-side-customization) for writing a remoting provider.
+
+<Callout type="warn">
+  WebSharper releases up to 10.1.11 and 11.0.0-preview.2 reject this setting as unrecognized. With those, use the `RemotingProvider` attribute on the assembly instead.
+</Callout>
+
 <a name="runtimeMetadata"></a>
 ### "runtimeMetadata"
 
@@ -268,6 +322,15 @@ Only needed if an `spa` or `bundleonly` project uses direct script references to
 
 Current recommended approach is to use npm packages only for referencing external code and then this setting is unnecessary.
 
+<a name="serializeTypeProviders"></a>
+### "serializeTypeProviders"
+
+<Callout title="Type">
+  `bool` — default `false`
+</Callout>
+
+F# only, WebSharper 11+. If the value is `true`, the .NET assembly is emitted only after the WebSharper type check whenever the project references any type provider, including those marked or listed as thread-safe (see [threadSafeTypeProviders](#threadSafeTypeProviders)). Use it as a workaround when a type provider marked thread-safe turns out not to be. The same can be set with the `WebSharperSerializeTypeProviders` MSBuild property or the `--serializetypeproviders+` compiler flag.
+
 <a name="singleNoJSErrors"></a>
 ### "singleNoJSErrors"
 
@@ -286,6 +349,15 @@ If the value is `true`, WebSharper errors for not finding a type or method in Ja
 
 Enable source maps for the generated JavaScript code. This is useful for debugging purposes, as it allows you to see the original F#/C# code in the browser's developer tools instead of the compiled JavaScript. This is currently available for non-[prebundle](#prebundle) `web` projects and `spa` projects.
 
+<a name="standAlone"></a>
+### "standAlone"
+
+<Callout title="Type">
+  `bool` — default `false`
+</Callout>
+
+The inverse of [buildService](#buildService): `"standAlone": true` is the same as `"buildService": false`, the WebSharper F# compiler runs in-process instead of using the build service.
+
 <a name="stubInterfaces"></a>
 ### "stubInterfaces"
 
@@ -294,6 +366,58 @@ Enable source maps for the generated JavaScript code. This is useful for debuggi
 </Callout>
 
 If the value is `true`, WebSharper treats all interfaces in current project as if marked by the `Stub` attribute. This has the effect that interfaces act as easy interop tools with JavaScript, all method names are kept as is. By default, WebSharper creates longer unique names, so that .NET semantics can be used for interfaces, where a class can implement methods of the same name and signature from multiple interfaces.
+
+<a name="threadSafeTypeProviders"></a>
+### "threadSafeTypeProviders"
+
+<Callout title="Type">
+  string (`;`-separated) or array of strings — default empty
+</Callout>
+
+F# only, WebSharper 11+. Assembly names of type providers that are safe to run from two type checks at the same time, so that referencing them does not delay emitting the .NET assembly under [parallelCompilation](#parallelCompilation):
+
+```json
+{
+  "threadSafeTypeProviders": [ "MyCompany.TypeProviders.DesignTime" ]
+}
+```
+
+A type provider can also declare this itself with a `WebSharper.ThreadSafeTypeProviderAttribute` on its assembly; the compiler recognizes it by its full name, so the type provider can define its own copy of the attribute instead of referencing WebSharper. The WebSharper.UI templating type provider is marked this way. With detailed build output (`-v:d`), the compiler names the type providers that made it wait.
+
+The same can be set with the `WebSharperThreadSafeTypeProviders` MSBuild property or the `--threadsafetypeprovider:<name>` compiler flag.
+
+<a name="timingLog"></a>
+### "timingLog"
+
+<Callout title="Type">
+  string (file path relative to the project file)
+</Callout>
+
+Appends the duration of each compilation stage to the given file, one JSON object per line:
+
+```json
+{"t":"2026-11-29T10:15:02.4410000+00:00","project":"MyApp","stage":"Loading referenced assemblies","ms":812.5,"depth":1}
+```
+
+`depth` is the nesting level of the stage. The log is useful for finding out where build time goes; with [parallelCompilation](#parallelCompilation) it also reports the .NET assembly emission separately, and the `Waiting for F# output (join)` and `Waiting for F# output (reflection)` stages for the time the translation was blocked on it. The same can be set with the `WebSharperTimingLog` MSBuild property or the `--wstimings:<file>` compiler flag.
+
+<a name="transparentCompiler"></a>
+### "transparentCompiler"
+
+<Callout title="Type">
+  `bool` — default `true` except if the `WebSharperTransparentCompiler` environment variable is set to `false`
+</Callout>
+
+F# only, WebSharper 10.1.8+. The F# type check needed for the WebSharper translation uses the F# compiler service's TransparentCompiler, which type checks files in parallel. Set it to `false` to use the classic, sequential type check. The same can be set with the `WebSharperTransparentCompiler` MSBuild property or the `--transparentcompiler-` compiler flag.
+
+<a name="ts"></a>
+### "ts"
+
+<Callout title="Type">
+  `bool` — default `false`
+</Callout>
+
+(Experimental) If the value is `true`, WebSharper creates full TypeScript output (`.ts` files) instead of JavaScript. For TypeScript declarations next to the JavaScript output, use [dts](#dts) instead. The same can be set with the `--ts` compiler flag.
 
 <a name="useJavaScriptSymbol"></a>
 ### "useJavaScriptSymbol"
