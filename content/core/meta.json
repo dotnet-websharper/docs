@@ -5,6 +5,7 @@
   "icon": "Heart",
   "pages": [
     "getting-started",
+    "first-app",
     "nuget",
     "wsconfig",
     "javascript",

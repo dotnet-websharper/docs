@@ -1,0 +1,592 @@
+---
+title: Your first full-stack app
+description: Build a small expense tracker with a server API, a reactive UI and a Chart.js chart from NuGet.
+---
+
+import { FSharpSnippetTabs } from "@/lib/components/FSharpSnippetTabs";
+
+This guide builds **Spend Tracker**, a small full-stack app where you log expenses and see where your money goes.
+You will use the main pieces of WebSharper along the way:
+
+* a **sitelet** that serves the page,
+* **remote procedure calls** (`[<Rpc>]`) that let the browser call server code as if it were local,
+* **reactive UI** with `Var`, `View` and `ListModel`, bound to an HTML template,
+* a **JavaScript library binding** from NuGet (`WebSharper.ChartJs`) to draw a chart.
+
+![The finished Spend Tracker app](/tutorial/spend-tracker.png)
+
+Want to see it first? [Try the finished app](#try-it-live) right here on this page.
+
+<Callout title="WebSharper 11 preview">
+This guide targets the WebSharper 11 preview, which needs the **.NET 11 SDK**. You also need **Node.js**: WebSharper uses npm packages
+for JavaScript libraries, Vite to serve them while you develop, and esbuild to bundle them for release.
+</Callout>
+
+<Steps>
+<Step>
+
+## Create the app
+
+Install the WebSharper 11 templates (see [Getting started](getting-started) for what each template does), then create a client-server application:
+
+```bash
+dotnet new install WebSharper.Templates::11.0.0.781-preview.2
+dotnet new websharper-web -lang F# -n SpendTracker
+cd SpendTracker
+dotnet run
+```
+
+Open the URL printed in the terminal. You get a page with a text box that sends your input to the server and shows the reversed text.
+That round trip is already a working full-stack app. Here is where its pieces live:
+
+| File | What it holds |
+| --- | --- |
+| `Site.fs` | The endpoints (`EndPoint`) and the server-side page for each one. |
+| `Remoting.fs` | Server functions marked `[<Rpc>]`, callable from the browser. |
+| `Client.fs` | Code marked `[<JavaScript>]`, compiled to JavaScript and run in the browser. |
+| `Main.html` | The HTML template. `ws-hole`, `ws-var`, `ws-onclick` and `${...}` mark the places your code fills in. |
+| `wsconfig.json` | WebSharper compiler settings (see [wsconfig.json](wsconfig)). |
+
+Stop the app with Ctrl+C before you continue.
+
+</Step>
+<Step>
+
+## Define the data and the server API
+
+Replace the contents of `Remoting.fs` with an `Expense` record and three server functions. The store is in memory, which keeps the guide short; swap it for a database later.
+
+```fsharp title="Remoting.fs"
+namespace SpendTracker
+
+open System.Collections.Concurrent
+open System.Threading
+open WebSharper
+
+[<JavaScript>]
+type Expense =
+    {
+        Id: int
+        Description: string
+        Category: string
+        Amount: float
+    }
+
+module Server =
+
+    // An in-memory store: fine for a tutorial, swap in a database later.
+    let private store = ConcurrentDictionary<int, Expense>()
+    let mutable private lastId = 0
+
+    let private add description category amount =
+        let id = Interlocked.Increment &lastId
+        let expense = { Id = id; Description = description; Category = category; Amount = amount }
+        store[id] <- expense
+        expense
+
+    do
+        add "Groceries" "Food" 54.20 |> ignore
+        add "Train pass" "Transport" 32.00 |> ignore
+        add "Cinema" "Fun" 18.50 |> ignore
+        add "Electricity" "Housing" 64.90 |> ignore
+        add "Lunch with Sam" "Food" 12.80 |> ignore
+
+    [<Rpc>]
+    let GetExpenses () : Async<Expense[]> =
+        async {
+            return store.Values |> Seq.sortBy (fun e -> e.Id) |> Array.ofSeq
+        }
+
+    [<Rpc>]
+    let AddExpense (description: string) (category: string) (amount: float) : Async<Expense> =
+        async {
+            return add description category amount
+        }
+
+    [<Rpc>]
+    let DeleteExpense (id: int) : Async<unit> =
+        async {
+            store.TryRemove id |> ignore
+        }
+```
+
+`Expense` is marked `[<JavaScript>]` so the browser can use the same type. The `[<Rpc>]` functions run on the server;
+WebSharper generates the client-side stubs and the JSON serialization for their arguments and results.
+
+</Step>
+<Step>
+
+## Lay out the page
+
+Replace the contents of `Main.html` with the page below, and add a stylesheet for it as `wwwroot/site.css`
+(files in `wwwroot` are served as they are):
+
+<Tabs items={["Main.html", "wwwroot/site.css"]}>
+<Tab value="Main.html">
+
+```html title="Main.html"
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${Title} · Spend Tracker</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link href="/site.css" rel="stylesheet" />
+  </head>
+  <body>
+    <nav class="st-nav navbar navbar-expand py-3">
+      <div class="container">
+        <a class="st-brand" href="/"><span class="st-logo">$</span> Spend Tracker</a>
+        <ul class="navbar-nav ms-4 me-auto" ws-hole="MenuBar"></ul>
+        <a class="nav-link" href="https://websharper.com">Built with WebSharper</a>
+      </div>
+    </nav>
+    <main class="container py-4">
+      <div ws-replace="Body">
+        <div ws-template="ExpenseForm">
+          <header class="st-header mb-4">
+            <h1>Where did my money go?</h1>
+            <p>Log your expenses and see your spending by category.</p>
+          </header>
+          <div class="row g-3 mb-3">
+            <div class="col-4">
+              <div class="st-card">
+                <div class="st-stat-label">Total spent</div>
+                <div class="st-stat-value">${Total}</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="st-card">
+                <div class="st-stat-label">Expenses</div>
+                <div class="st-stat-value">${Count}</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="st-card">
+                <div class="st-stat-label">Top category</div>
+                <div class="st-stat-value">${TopCategory}</div>
+              </div>
+            </div>
+          </div>
+          <div class="row g-3">
+            <div class="col-lg-7">
+              <div class="st-card">
+                <h2>Add an expense</h2>
+                <div class="st-form row g-2 mb-4">
+                  <div class="col-sm-5">
+                    <input class="form-control" placeholder="Description" ws-var="Description" />
+                  </div>
+                  <div class="col-sm-3">
+                    <select class="form-select" ws-var="Category">
+                      <option>Food</option>
+                      <option>Transport</option>
+                      <option>Housing</option>
+                      <option>Fun</option>
+                    </select>
+                  </div>
+                  <div class="col-sm-2">
+                    <input class="form-control" placeholder="0.00" inputmode="decimal" ws-var="Amount" />
+                  </div>
+                  <div class="col-sm-2 d-grid">
+                    <button class="btn btn-primary" ws-attr="AddAttr" ws-onclick="OnAdd">Add</button>
+                  </div>
+                </div>
+                <table class="table st-table">
+                  <thead>
+                    <tr><th>Description</th><th>Category</th><th class="text-end">Amount</th><th></th></tr>
+                  </thead>
+                  <tbody ws-hole="Rows">
+                    <tr ws-template="Row">
+                      <td>${Description}</td>
+                      <td><span class="st-pill" data-category="${Category}">${Category}</span></td>
+                      <td class="st-amount">${Amount}</td>
+                      <td class="text-end">
+                        <button class="st-delete" title="Delete" ws-onclick="OnDelete">&times;</button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="col-lg-5">
+              <div class="st-card">
+                <h2>Spending by category</h2>
+                <div ws-hole="Chart"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+    <footer class="st-footer container pb-4">
+      Made with <a href="https://websharper.com">WebSharper</a> and <a href="https://www.chartjs.org">Chart.js</a>.
+    </footer>
+    <script ws-replace="scripts"></script>
+  </body>
+</html>
+```
+
+</Tab>
+<Tab value="wwwroot/site.css">
+
+```css title="wwwroot/site.css"
+:root {
+  --st-bg: #f5f7fb;
+  --st-card: #ffffff;
+  --st-border: #e6e9f0;
+  --st-text: #1d2433;
+  --st-muted: #6b7385;
+  --st-accent: #4f6bff;
+  --st-food: #36b9ff;
+  --st-transport: #ff7a59;
+  --st-housing: #8b5cf6;
+  --st-fun: #ffb020;
+}
+body {
+  background: var(--st-bg);
+  color: var(--st-text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.st-nav {
+  background: var(--st-card);
+  border-bottom: 1px solid var(--st-border);
+}
+.st-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 700;
+  color: var(--st-text);
+  text-decoration: none;
+}
+.st-logo {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.6rem;
+  background: linear-gradient(135deg, var(--st-accent), var(--st-food));
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 1rem;
+}
+.st-nav .nav-link { color: var(--st-muted); font-weight: 500; }
+.st-nav .nav-link.active, .st-nav .nav-link:hover { color: var(--st-text); }
+.st-header h1 { font-size: 1.75rem; font-weight: 700; margin-bottom: 0.25rem; }
+.st-header p { color: var(--st-muted); margin: 0; }
+.st-card {
+  background: var(--st-card);
+  border: 1px solid var(--st-border);
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  padding: 1.25rem;
+  height: 100%;
+}
+.st-card h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-bottom: 1rem;
+}
+.st-stat-label {
+  color: var(--st-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.st-stat-value {
+  font-size: 1.6rem;
+  font-weight: 700;
+  margin-top: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.st-form .form-control, .st-form .form-select { border-radius: 0.6rem; }
+.st-form .btn { border-radius: 0.6rem; background: var(--st-accent); border-color: var(--st-accent); }
+.st-table { margin: 0; }
+.st-table th {
+  color: var(--st-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-bottom-color: var(--st-border);
+}
+.st-table td { vertical-align: middle; border-bottom-color: var(--st-border); }
+.st-table .st-amount { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.st-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  background: var(--st-bg);
+}
+.st-pill::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--st-muted);
+}
+.st-pill[data-category="Food"]::before { background: var(--st-food); }
+.st-pill[data-category="Transport"]::before { background: var(--st-transport); }
+.st-pill[data-category="Housing"]::before { background: var(--st-housing); }
+.st-pill[data-category="Fun"]::before { background: var(--st-fun); }
+.st-delete {
+  border: none;
+  background: none;
+  color: var(--st-muted);
+  border-radius: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.st-delete:hover { background: #fdecec; color: #d92d20; }
+.st-footer { color: var(--st-muted); font-size: 0.85rem; }
+.st-footer a { color: inherit; }
+```
+
+</Tab>
+</Tabs>
+
+The page keeps the holes the template's `Site.fs` fills (`${Title}`, `MenuBar`, `Body` and `scripts`), and adds an
+`ExpenseForm` template for the home page. Each `ws-*` attribute and `${...}` placeholder in it becomes a typed method
+on the generated template class: `ws-var="Description"` becomes `.Description(var)`, `ws-onclick="OnAdd"` becomes
+`.OnAdd(handler)`, and the nested `ws-template="Row"` becomes its own `MainTemplate.Row()` class.
+
+</Step>
+<Step>
+
+## Make the list reactive
+
+Replace `Client.Main` in `Client.fs` with the code below. Keep the `Templates` module at the top of the file as it is.
+
+```fsharp title="Client.fs"
+[<JavaScript>]
+module Client =
+
+    let Main () =
+        // The expenses shown on the page, keyed by Id.
+        let expenses = ListModel.Create (fun (e: Expense) -> e.Id) []
+        async {
+            let! xs = Server.GetExpenses()
+            expenses.Set xs
+        }
+        |> Async.StartImmediate
+
+        // Recomputed every time the list changes.
+        let total =
+            expenses.View
+            |> View.Map (fun xs -> xs |> Seq.sumBy (fun e -> e.Amount) |> sprintf "%.2f")
+        let count =
+            expenses.View |> View.Map (Seq.length >> string)
+        let topCategory =
+            expenses.View
+            |> View.Map (fun xs ->
+                if Seq.isEmpty xs then "–"
+                else
+                    xs
+                    |> Seq.groupBy (fun e -> e.Category)
+                    |> Seq.maxBy (fun (_, es) -> Seq.sumBy (fun e -> e.Amount) es)
+                    |> fst)
+
+        // The form fields.
+        let description = Var.Create ""
+        let category = Var.Create "Food"
+        let amount = Var.Create ""
+        let canAdd =
+            View.Map2 (fun (d: string) (a: string) ->
+                d.Trim() <> "" && (match System.Double.TryParse a with | true, v -> v > 0.0 | _ -> false))
+                description.View amount.View
+
+        Templates.MainTemplate.ExpenseForm()
+            .Description(description)
+            .Category(category)
+            .Amount(amount)
+            .AddAttr(Attr.DynamicPred "disabled" (View.Map not canAdd) (View.Const "disabled"))
+            .OnAdd(fun _ ->
+                async {
+                    let! expense =
+                        Server.AddExpense description.Value category.Value (float amount.Value)
+                    expenses.Add expense
+                    description.Value <- ""
+                    amount.Value <- ""
+                }
+                |> Async.StartImmediate)
+            .Rows(
+                expenses.View
+                |> Doc.BindSeqCached (fun expense ->
+                    Templates.MainTemplate.Row()
+                        .Description(expense.Description)
+                        .Category(expense.Category)
+                        .Amount(sprintf "%.2f" expense.Amount)
+                        .OnDelete(fun _ ->
+                            async {
+                                do! Server.DeleteExpense expense.Id
+                                expenses.RemoveByKey expense.Id
+                            }
+                            |> Async.StartImmediate)
+                        .Doc()))
+            .Total(total)
+            .Count(count)
+            .TopCategory(topCategory)
+            .Doc()
+```
+
+There is no code that updates the table or the total by hand:
+
+* a `Var` holds a value and a `View` observes it. The form fields are `Var`s bound with `ws-var`, so typing updates them and
+  setting them (`description.Value <- ""`) clears the input.
+* a `ListModel` is a reactive collection. `Doc.BindSeqCached` renders a `Row` per item and re-renders only the rows that change.
+* `total`, `count`, `topCategory` and `canAdd` are derived views. The **Add** button is disabled until there is a description and a positive amount.
+
+Finally, in `Site.fs`, the heading now lives in the template, so make the home page body just the client-side part:
+
+```fsharp title="Site.fs"
+    let HomePage ctx =
+        Content.Page(
+            Templating.Main ctx EndPoint.Home "Home" [
+                client (Client.Main())
+            ],
+            Bundle = "home"
+        )
+```
+
+Run the app with `dotnet run`: you can now add and delete expenses, and the summary cards keep up.
+
+</Step>
+<Step>
+
+## Add a chart binding from NuGet
+
+WebSharper talks to JavaScript libraries through **bindings**: NuGet packages that describe a library's API in .NET types.
+Add the [Chart.js](https://www.chartjs.org/) binding, and Chart.js itself from npm:
+
+```bash
+dotnet add package WebSharper.ChartJs --prerelease
+npm install chart.js
+```
+
+The binding imports Chart.js as an ES module (`chart.js/auto`). In development, Vite serves it from `node_modules`; in a
+Release build, esbuild bundles it into your page's script. Browse the other bindings in the [WebSharper bindings catalog](https://websharper.com/bindings).
+
+</Step>
+<Step>
+
+## Draw spending by category
+
+Add a `Charts` module to `Client.fs`, between `Templates` and `Client`, and open the namespaces it needs at the top of the file:
+
+```fsharp title="Client.fs"
+open WebSharper.JavaScript
+open WebSharper.UI.Html
+open WebSharper.UI.Client
+open WebSharper.ChartJs
+
+// ...
+
+[<JavaScript>]
+module Charts =
+
+    /// The colour of each category, matching the pills in Main.html.
+    let ColorOf category =
+        match category with
+        | "Food" -> "#36b9ff"
+        | "Transport" -> "#ff7a59"
+        | "Housing" -> "#8b5cf6"
+        | "Fun" -> "#ffb020"
+        | _ -> "#6b7385"
+
+    /// A doughnut chart of the total spend per category, kept in sync with `expenses`.
+    let ByCategory (expenses: View<seq<Expense>>) =
+        let dataSet = DoughnutChartDataSet(Label = "Spend", BorderWidth = 2, HoverOffset = 6)
+        let data = ChartData(Datasets = [| dataSet |])
+        let options =
+            PieDoughnutChartOptions(
+                MaintainAspectRatio = false,
+                Cutout = "68%",
+                Plugins = Plugin(
+                    Legend = LegendConfig(
+                        Position = PositionString.Bottom,
+                        Labels = LabelConfig(UsePointStyle = true, Padding = 16)
+                    )
+                )
+            )
+        div [attr.style "height: 300px"] [
+            canvas [
+                on.afterRender (fun el ->
+                    let chart = Chart(el, ChartCreate(data, options, Type = ChartType.Doughnut))
+                    expenses
+                    |> View.Sink (fun xs ->
+                        let totals =
+                            xs
+                            |> Seq.groupBy (fun e -> e.Category)
+                            |> Seq.map (fun (category, es) -> category, Seq.sumBy (fun e -> e.Amount) es)
+                            |> Array.ofSeq
+                        data.Labels <- Array.map fst totals
+                        dataSet.Data <- Array.map snd totals
+                        dataSet.BackgroundColor <- Union2Of2 (Array.map (fst >> ColorOf) totals)
+                        chart.Update()))
+            ] []
+        ]
+```
+
+Then fill the template's `Chart` hole, just before `.Doc()` in `Client.Main`:
+
+```fsharp title="Client.fs"
+            .TopCategory(topCategory)
+            .Chart(Charts.ByCategory expenses.View)
+            .Doc()
+```
+
+This is the general recipe for driving any JavaScript widget from WebSharper's reactive model:
+
+* `on.afterRender` creates the widget once its element is in the page. Chart.js needs a mounted `<canvas>`.
+* `View.Sink` runs a callback with the current value and again on every change. Here it regroups the expenses, writes the
+  new labels, values and colours into the chart's data, and calls `chart.Update()`.
+
+`Type = ChartType.Doughnut` tells Chart.js which chart type's defaults to use, so the legend lists the categories.
+`PieDoughnutChartOptions` adds the doughnut-specific options, such as the size of the hole (`Cutout`), and `ColorOf` gives
+each category the same colour as its pill in the table.
+
+Run `dotnet run` again. Adding or deleting an expense now updates the table, the total and the chart together.
+
+</Step>
+<Step>
+
+## Build for release
+
+```bash
+dotnet publish -c Release -o out
+```
+
+A Release build runs `npm install` and the esbuild step from `esbuild.config.mjs`, which bundles your client code,
+WebSharper's runtime and Chart.js into one script per page under `out/wwwroot/Scripts/WebSharper/`. Run the published app with:
+
+```bash
+dotnet out/SpendTracker.dll
+```
+
+</Step>
+</Steps>
+
+## Try it live
+
+Here is the finished app. This page has no server behind it, so the live version swaps the `[<Rpc>]` functions of
+`Remoting.fs` for a `Server` module with the same signatures that keeps the expenses in the browser. The `Charts` and
+`Client` code is the same as above.
+
+<FSharpSnippetTabs snippet="SpendTracker" defTab="preview" liveSnippetHeight="1150" />
+
+## Where to go next
+
+* [Sitelets](sitelets) and [Routing](routing): add pages, for example a monthly summary at `/summary`.
+* [Remoting](remoting): more on `[<Rpc>]` functions, including how to use the request context and authentication.
+* [Reactive UI](../ui/reactive) and [Templating](../ui/templating): the full `Var`/`View` and template API.
+* [Bundling](bundling) and [wsconfig.json](wsconfig): control how your client code is built and bundled.
+* [Resources](resources) and the [Interface Generator](interface-generator): wrap a JavaScript library that has no binding yet.

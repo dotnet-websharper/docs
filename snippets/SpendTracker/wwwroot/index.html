@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Spend Tracker</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link href="site.css" rel="stylesheet" />
+    <style>
+      /* Don't show the not-yet-loaded templates */
+      [ws-template] { display: none; }
+    </style>
+    <script type="text/javascript" src="Scripts/SpendTracker.head.js"></script>
+  </head>
+  <body>
+    <nav class="st-nav navbar navbar-expand py-3">
+      <div class="container">
+        <span class="st-brand"><span class="st-logo">$</span> Spend Tracker</span>
+        <a class="nav-link" href="https://websharper.com" target="_blank">Built with WebSharper</a>
+      </div>
+    </nav>
+    <main class="container py-4">
+      <div ws-template="ExpenseForm">
+        <header class="st-header mb-4">
+          <h1>Where did my money go?</h1>
+          <p>Log your expenses and see your spending by category.</p>
+        </header>
+        <div class="row g-3 mb-3">
+          <div class="col-4">
+            <div class="st-card">
+              <div class="st-stat-label">Total spent</div>
+              <div class="st-stat-value">${Total}</div>
+            </div>
+          </div>
+          <div class="col-4">
+            <div class="st-card">
+              <div class="st-stat-label">Expenses</div>
+              <div class="st-stat-value">${Count}</div>
+            </div>
+          </div>
+          <div class="col-4">
+            <div class="st-card">
+              <div class="st-stat-label">Top category</div>
+              <div class="st-stat-value">${TopCategory}</div>
+            </div>
+          </div>
+        </div>
+        <div class="row g-3">
+          <div class="col-lg-7">
+            <div class="st-card">
+              <h2>Add an expense</h2>
+              <div class="st-form row g-2 mb-4">
+                <div class="col-sm-5">
+                  <input class="form-control" placeholder="Description" ws-var="Description" />
+                </div>
+                <div class="col-sm-3">
+                  <select class="form-select" ws-var="Category">
+                    <option>Food</option>
+                    <option>Transport</option>
+                    <option>Housing</option>
+                    <option>Fun</option>
+                  </select>
+                </div>
+                <div class="col-sm-2">
+                  <input class="form-control" placeholder="0.00" inputmode="decimal" ws-var="Amount" />
+                </div>
+                <div class="col-sm-2 d-grid">
+                  <button class="btn btn-primary" ws-attr="AddAttr" ws-onclick="OnAdd">Add</button>
+                </div>
+              </div>
+              <table class="table st-table">
+                <thead>
+                  <tr><th>Description</th><th>Category</th><th class="text-end">Amount</th><th></th></tr>
+                </thead>
+                <tbody ws-hole="Rows">
+                  <tr ws-template="Row">
+                    <td>${Description}</td>
+                    <td><span class="st-pill" data-category="${Category}">${Category}</span></td>
+                    <td class="st-amount">${Amount}</td>
+                    <td class="text-end">
+                      <button class="st-delete" title="Delete" ws-onclick="OnDelete">&times;</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="col-lg-5">
+            <div class="st-card">
+              <h2>Spending by category</h2>
+              <div ws-hole="Chart"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="main"></div>
+    </main>
+    <footer class="st-footer container pb-4">
+      Made with <a href="https://websharper.com" target="_blank">WebSharper</a> and <a href="https://www.chartjs.org" target="_blank">Chart.js</a>.
+    </footer>
+    <script type="module" src="Scripts/SpendTracker.min.js"></script>
+  </body>
+</html>

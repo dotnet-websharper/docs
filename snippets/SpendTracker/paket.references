@@ -1,0 +1,7 @@
+group ChartJs
+WebSharper
+WebSharper.FSharp
+WebSharper.UI
+WebSharper.ChartJs
+WebSharper.AspNetCore
+FSharp.Core

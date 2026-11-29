@@ -22,3 +22,20 @@ nuget WebSharper.UI.CSharp ~> 10.1
 nuget WebSharper.DateFNS ~> 10.1
 nuget HtmlAgilityPack ~> 1.12.4
 nuget Microsoft.AspNetCore.Authentication.Abstractions ~> 2.3.9
+
+// The Spend Tracker sample (Your first full-stack app) needs WebSharper.ChartJs
+// 10.1.0.783+, which is built against WebSharper 10.1.11; keep it in its own group
+// so the other snippets stay on their WebSharper version.
+group ChartJs
+    source https://api.nuget.org/v3/index.json
+
+    framework: net10.0
+    strategy: min
+    storage: none
+
+    nuget FSharp.Core 10.0.103
+    nuget WebSharper ~> 10.1.11
+    nuget WebSharper.FSharp ~> 10.1.11
+    nuget WebSharper.UI ~> 10.1
+    nuget WebSharper.AspNetCore ~> 10.1.11
+    nuget WebSharper.ChartJs >= 10.1.0.783 < 10.2

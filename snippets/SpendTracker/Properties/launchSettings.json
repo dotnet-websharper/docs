@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "SpendTracker": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:3890;http://localhost:3891"
+    }
+  }
+}
